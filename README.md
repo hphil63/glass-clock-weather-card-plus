@@ -123,9 +123,10 @@ tap_action:
 | `show_date` | boolean | `true` | |
 | `show_seconds_bar` | boolean | `true` | A thin bar that fills up every minute. |
 | `clock_max_size` | pixels | `320` | Upper limit for the clock size. |
-| `calendar_entity` | entity | | A `calendar.*` entity: its events of today and tomorrow become chips. |
+| `calendar_entity` | entity | | A `calendar.*` entity: its events of today and tomorrow are shown top-left. |
+| `calendar_layout` | `list`, `chips` | `list` | `list` groups events under `Today:` / `Tomorrow:`; `chips` shows inline pill badges. |
 | `calendar_show_tomorrow` | boolean | `true` | |
-| `calendar_max_chips` | `1`–`12` | `4` | |
+| `calendar_max_chips` | `1`–`12` | `6` | |
 | `calendar_types` | list | | Each item has `pattern`, `label`, `icon` and `color`. |
 | `calendar_default_icon` | icon | `mdi:calendar-star` | Icon for events without a type. |
 | `calendar_default_color` | color | grey | Color for events without a type. |

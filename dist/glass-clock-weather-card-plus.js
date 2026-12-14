@@ -12,7 +12,7 @@
 
   var CARD = 'glass-clock-weather-card-plus';
   var EDITOR = CARD + '-editor';
-  var VERSION = '1.1.2';
+  var VERSION = '1.1.3';
   var REPO = 'https://github.com/hphil63/glass-clock-weather-card-plus';
   if (customElements.get(CARD)) return;
 
@@ -508,18 +508,41 @@
     return (list || []).filter(function (f) { return dayKey(new Date(f.datetime)) === k; })[0];
   }
 
-  // calendar events of today and tomorrow, cached 15 minutes per calendar
+  // calendar events of today and tomorrow, cached 5 minutes per calendar
   var CAL = {};
+  function localIso(d) {
+    var p = function (n) { return ('0' + n).slice(-2); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
   function calFetch(hass, id) {
+    if (!id || !hass) return Promise.resolve([]);
     var c = CAL[id], today = dayKey(new Date());
-    if (c && c.ev && c.day === today && Date.now() - c.t < 15 * 60 * 1000) return Promise.resolve(c.ev);
+    if (c && c.ev && c.day === today && Date.now() - c.t < (c.err ? 60 * 1000 : 5 * 60 * 1000)) return Promise.resolve(c.ev);
     if (c && c.p) return c.p;
-    if (!hass || !hass.callApi) return Promise.resolve([]);
     var s = new Date(); s.setHours(0, 0, 0, 0);
     var e = new Date(s.getTime() + 2 * 86400000);
-    var p = hass.callApi('GET', 'calendars/' + id + '?start=' + encodeURIComponent(s.toISOString()) + '&end=' + encodeURIComponent(e.toISOString()))
-      .then(function (ev) { CAL[id] = { t: Date.now(), day: today, ev: ev || [] }; return ev || []; })
-      .catch(function () { CAL[id] = { t: Date.now(), day: today, ev: [] }; return []; });
+    var viaRest = function () {
+      if (!hass.callApi) return Promise.resolve([]);
+      return hass.callApi('GET', 'calendars/' + id + '?start=' + encodeURIComponent(s.toISOString()) + '&end=' + encodeURIComponent(e.toISOString()))
+        .then(function (ev) { return Array.isArray(ev) ? ev : []; });
+    };
+    var wsFn = hass.callWS ? hass.callWS.bind(hass)
+      : (hass.connection && hass.connection.sendMessagePromise ? hass.connection.sendMessagePromise.bind(hass.connection) : null);
+    var req = wsFn
+      ? wsFn({
+        type: 'call_service', domain: 'calendar', service: 'get_events',
+        target: { entity_id: id },
+        service_data: { start_date_time: localIso(s), end_date_time: localIso(e) },
+        return_response: true
+      }).then(function (res) {
+        var r = res && res.response && res.response[id];
+        if (r && Array.isArray(r.events)) return r.events;
+        return viaRest();
+      }).catch(viaRest)
+      : viaRest();
+    var p = req
+      .then(function (ev) { CAL[id] = { t: Date.now(), day: today, ev: ev || [], err: false }; return ev || []; })
+      .catch(function () { CAL[id] = { t: Date.now(), day: today, ev: [], err: true }; return []; });
     CAL[id] = { t: c ? c.t : 0, day: c ? c.day : null, ev: c ? c.ev : null, p: p };
     return p;
   }
@@ -547,13 +570,14 @@
         });
       });
       var timed = ev.start && (ev.start.dateTime || (typeof ev.start === 'string' && ev.start.length > 10));
-      var time = timed && when === 'today' && s >= t0 ? s.toLocaleTimeString(l, { hour: '2-digit', minute: '2-digit' }) + ' ' : '';
+      var time = timed && ((when === 'today' && s >= t0) || (when === 'tomorrow' && s >= t1))
+        ? s.toLocaleTimeString(l, { hour: '2-digit', minute: '2-digit' }) + ' ' : '';
       out.push({
         when: when, label: time + ((hit && hit.label) || sum), icon: (hit && hit.icon) || c.calendar_default_icon || 'mdi:calendar-star',
         color: rgb(hit && hit.color, rgb(c.calendar_default_color, '170,182,200')), sort: (when === 'today' ? 0 : 1e13) + s.getTime()
       });
     });
-    return out.sort(function (a, b) { return a.sort - b.sort; }).slice(0, clamp(parseInt(c.calendar_max_chips, 10) || 4, 1, 12));
+    return out.sort(function (a, b) { return a.sort - b.sort; }).slice(0, clamp(parseInt(c.calendar_max_chips, 10) || 6, 1, 12));
   }
 
   // barometric pressure 3-hour history for trend arrow, cached 15 minutes per entity
@@ -662,7 +686,7 @@
     show_details: true, temperature_decimals: 1, show_today_forecast: true, today_forecast_details: false,
     show_forecast: true, forecast_days: 7, complete_forecast: false,
     time_format: 'auto', show_greeting: true, show_date: true, show_seconds_bar: true, clock_max_size: 320,
-    calendar_entity: null, calendar_show_tomorrow: true, calendar_max_chips: 4, calendar_default_icon: 'mdi:calendar-star',
+    calendar_entity: null, calendar_layout: 'list', calendar_show_tomorrow: true, calendar_max_chips: 6, calendar_default_icon: 'mdi:calendar-star',
     calendar_default_color: null, calendar_types: [],
     appearance: 'auto', font: 'space_grotesk', font_family: '', text_scale: 1, min_height: 420, fullscreen: false,
     accent_color: null, secondary_color: null, time_color: null, indoor_color: null, text_color: null,
@@ -736,6 +760,14 @@
     '.chip.ev.today{background:linear-gradient(160deg,rgba(var(--c),.45),rgba(var(--c),.16));border-color:rgba(var(--c),.9);color:rgb(var(--gcw-text));' +
     '  box-shadow:0 0 24px rgba(var(--c),.42),inset 0 1px 0 rgba(255,255,255,.3)}' +
     '.chip.ev.today .w{opacity:.85}' +
+    '.chips.list{flex-direction:column;gap:calc(6px * var(--s));align-items:flex-start}' +
+    '.cg{display:flex;flex-direction:column;gap:calc(3px * var(--s))}' +
+    '.cg-h{font-size:calc(12px * var(--s));font-weight:600;letter-spacing:.12em;text-transform:uppercase;opacity:.62}' +
+    '.cg.today .cg-h{color:rgb(var(--gcw-accent));opacity:.92}' +
+    '.cg-i{--c:var(--gcw-text);display:inline-flex;align-items:center;gap:calc(7px * var(--s));padding-left:calc(10px * var(--s));' +
+    '  font-size:calc(15px * var(--s));line-height:1.25;color:rgba(var(--gcw-text),.92)}' +
+    '.cg-i ha-icon{--mdc-icon-size:calc(16px * var(--s));width:calc(16px * var(--s));height:calc(16px * var(--s));flex:none;color:rgb(var(--c));' +
+    '  filter:drop-shadow(0 0 4px rgba(var(--c),.6))}' +
     '.wnow{flex:none;display:flex;flex-direction:column;align-items:flex-end;min-width:0;margin-left:auto}' +
     '.wrow{display:flex;align-items:center;gap:calc(18px * var(--s));flex-wrap:wrap;justify-content:flex-end}' +
     '.rd{display:flex;align-items:center;gap:calc(10px * var(--s))}.rv{display:flex;flex-direction:column;align-items:flex-start}' +
@@ -854,7 +886,7 @@
 
     _changed(old) {
       var c = this._config;
-      var ids = [c.weather_entity, c.temperature_entity, c.humidity_entity, c.pressure_entity, c.indoor_temperature_entity, c.indoor_humidity_entity, 'sun.sun'];
+      var ids = [c.weather_entity, c.temperature_entity, c.humidity_entity, c.pressure_entity, c.indoor_temperature_entity, c.indoor_humidity_entity, c.calendar_entity, 'sun.sun'];
       for (var i = 0; i < ids.length; i++) if (ids[i] && old.states[ids[i]] !== this._hass.states[ids[i]]) return true;
       return langOf(old) !== langOf(this._hass);
     }
@@ -1188,15 +1220,31 @@
       this._renderChips();
       this._renderToday();
       this._renderForecast();
+      if (this._config.calendar_entity) this._loadCal();
     }
 
     _renderChips() {
       var el = this._$('chips'); if (!el) return;
-      var l = langOf(this._hass);
-      el.innerHTML = (this._cal || []).map(function (t) {
+      var l = langOf(this._hass), list = this._cal || [], isList = (this._config.calendar_layout || 'list') === 'list';
+      el.classList.toggle('list', isList);
+      if (!list.length) { el.innerHTML = ''; return; }
+      if (isList) {
+        var groups = { today: [], tomorrow: [] };
+        list.forEach(function (t) { if (groups[t.when]) groups[t.when].push(t); });
+        el.innerHTML = ['today', 'tomorrow'].filter(function (k) { return groups[k].length; }).map(function (k) {
+          return '<div class="cg' + (k === 'today' ? ' today' : '') + '"><div class="cg-h">' + esc(tr(l, k)) + ':</div>' +
+            groups[k].map(function (t) {
+              return '<div class="cg-i" style="--c:' + t.color + '"><ha-icon icon="' + esc(t.icon) + '"></ha-icon><span>' + esc(t.label) + '</span></div>';
+            }).join('') + '</div>';
+        }).join('');
+        this._fit();
+        return;
+      }
+      el.innerHTML = list.map(function (t) {
         return '<span class="chip ev' + (t.when === 'today' ? ' today' : '') + '" style="--c:' + t.color + '"><ha-icon icon="' + esc(t.icon) + '"></ha-icon>' +
           '<span class="w">' + esc(tr(l, t.when)) + '</span>' + esc(t.label) + '</span>';
       }).join('');
+      this._fit();
     }
 
     _current() {
@@ -1379,7 +1427,7 @@
       show_forecast: 'Show the next days', forecast_days: 'Number of days',
       time_format: 'Time format', tf_auto: 'Automatic (from your profile)', tf_24: '24 hours', tf_12: '12 hours (AM / PM)',
       show_greeting: 'Show greeting', show_date: 'Show date', show_seconds_bar: 'Show seconds bar', clock_max_size: 'Maximum clock size',
-      calendar_entity: 'Calendar (e.g. waste collection)', calendar_show_tomorrow: 'Also show tomorrow', calendar_max_chips: 'Maximum events shown',
+      calendar_entity: 'Calendar (e.g. waste collection)', calendar_layout: 'Layout', cal_list: 'Grouped list (Today / Tomorrow)', cal_chips: 'Chips', calendar_show_tomorrow: 'Also show tomorrow', calendar_max_chips: 'Maximum events shown',
       calendar_default_icon: 'Icon for other events', calendar_default_color: 'Color for other events',
       s_types: 'Event types', types_h: 'Events whose title contains the text get their own label, icon and color.',
       pattern: 'Text to look for', label: 'Label', icon: 'Icon', color: 'Color',
@@ -1407,7 +1455,7 @@
       show_forecast: 'Mostra i prossimi giorni', forecast_days: 'Numero di giorni',
       time_format: 'Formato dell’ora', tf_auto: 'Automatico (dal tuo profilo)', tf_24: '24 ore', tf_12: '12 ore (AM / PM)',
       show_greeting: 'Mostra il saluto', show_date: 'Mostra la data', show_seconds_bar: 'Mostra la barra dei secondi', clock_max_size: 'Grandezza massima dell’ora',
-      calendar_entity: 'Calendario (es. raccolta differenziata)', calendar_show_tomorrow: 'Mostra anche domani', calendar_max_chips: 'Numero massimo di eventi',
+      calendar_entity: 'Calendario (es. raccolta differenziata)', calendar_layout: 'Stile', cal_list: 'Elenco (Oggi / Domani)', cal_chips: 'Chip', calendar_show_tomorrow: 'Mostra anche domani', calendar_max_chips: 'Numero massimo di eventi',
       calendar_default_icon: 'Icona per gli altri eventi', calendar_default_color: 'Colore per gli altri eventi',
       s_types: 'Tipi di evento', types_h: 'Gli eventi il cui titolo contiene il testo indicato prendono nome, icona e colore propri.',
       pattern: 'Testo da cercare', label: 'Nome mostrato', icon: 'Icona', color: 'Colore',
@@ -1435,7 +1483,7 @@
       show_forecast: 'Wochen-Vorhersage anzeigen', forecast_days: 'Anzahl Tage',
       time_format: 'Zeitformat', tf_auto: 'Automatisch (Profil)', tf_24: '24 Stunden', tf_12: '12 Stunden (AM / PM)',
       show_greeting: 'Begrüßung anzeigen', show_date: 'Datum anzeigen', show_seconds_bar: 'Sekundenbalken anzeigen', clock_max_size: 'Maximale Uhrgröße',
-      calendar_entity: 'Kalender (z. B. Müllabfuhr)', calendar_show_tomorrow: 'Auch Morgen anzeigen', calendar_max_chips: 'Max. angezeigte Termine',
+      calendar_entity: 'Kalender (z. B. Haustermine / Müllabfuhr)', calendar_layout: 'Darstellung', cal_list: 'Gruppierte Liste (Heute / Morgen)', cal_chips: 'Chips', calendar_show_tomorrow: 'Auch Morgen anzeigen', calendar_max_chips: 'Max. angezeigte Termine',
       calendar_default_icon: 'Icon für andere Termine', calendar_default_color: 'Farbe für andere Termine',
       s_types: 'Termin-Typen', types_h: 'Termine mit passendem Text erhalten eigenes Label, Icon und Farbe.',
       pattern: 'Suchtext', label: 'Bezeichnung', icon: 'Icon', color: 'Farbe',
@@ -1556,6 +1604,7 @@
 
       var calendar = [{ name: 'calendar_entity', selector: { entity: { filter: { domain: 'calendar' } } } }];
       if (c.calendar_entity) {
+        calendar.push({ name: 'calendar_layout', selector: sel([{ value: 'list', label: L('cal_list') }, { value: 'chips', label: L('cal_chips') }]) });
         calendar.push({ type: 'grid', name: '', schema: [
           { name: 'calendar_show_tomorrow', selector: { boolean: {} } },
           { name: 'calendar_max_chips', selector: { number: { min: 1, max: 12, step: 1, mode: 'box' } } }

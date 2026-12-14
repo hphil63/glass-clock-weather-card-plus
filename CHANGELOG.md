@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3
+
+- Added grouped calendar list layout (`calendar_layout: list`, default) showing events cleanly grouped under **Heute:** and **Morgen:** (`chips` remains available in the editor).
+- Calendar loading now uses Home Assistant's `calendar.get_events` service with automatic REST API fallback, shorter cache (5 min), and live refresh on calendar entity updates.
+
 ## 1.1.2
 
 - Added optional `pressure_entity` chip with automatic 3-hour barometric trend arrow (rising / steady / falling).
