@@ -12,7 +12,7 @@
 
   var CARD = 'glass-clock-weather-card-plus';
   var EDITOR = CARD + '-editor';
-  var VERSION = '1.1.3';
+  var VERSION = '1.1.4';
   var REPO = 'https://github.com/hphil63/glass-clock-weather-card-plus';
   if (customElements.get(CARD)) return;
 
@@ -760,14 +760,19 @@
     '.chip.ev.today{background:linear-gradient(160deg,rgba(var(--c),.45),rgba(var(--c),.16));border-color:rgba(var(--c),.9);color:rgb(var(--gcw-text));' +
     '  box-shadow:0 0 24px rgba(var(--c),.42),inset 0 1px 0 rgba(255,255,255,.3)}' +
     '.chip.ev.today .w{opacity:.85}' +
-    '.chips.list{flex-direction:column;gap:calc(6px * var(--s));align-items:flex-start}' +
-    '.cg{display:flex;flex-direction:column;gap:calc(3px * var(--s))}' +
-    '.cg-h{font-size:calc(12px * var(--s));font-weight:600;letter-spacing:.12em;text-transform:uppercase;opacity:.62}' +
-    '.cg.today .cg-h{color:rgb(var(--gcw-accent));opacity:.92}' +
-    '.cg-i{--c:var(--gcw-text);display:inline-flex;align-items:center;gap:calc(7px * var(--s));padding-left:calc(10px * var(--s));' +
-    '  font-size:calc(15px * var(--s));line-height:1.25;color:rgba(var(--gcw-text),.92)}' +
-    '.cg-i ha-icon{--mdc-icon-size:calc(16px * var(--s));width:calc(16px * var(--s));height:calc(16px * var(--s));flex:none;color:rgb(var(--c));' +
-    '  filter:drop-shadow(0 0 4px rgba(var(--c),.6))}' +
+    '.chips.list{flex-direction:column;gap:calc(8px * var(--s));align-items:flex-start}' +
+    '.cg{display:flex;flex-direction:column;gap:calc(5px * var(--s));align-items:flex-start}' +
+    '.cg-h{font-size:calc(12px * var(--s));font-weight:600;letter-spacing:.14em;text-transform:uppercase;opacity:.65}' +
+    '.cg.today .cg-h{color:rgb(var(--gcw-accent));opacity:.95}' +
+    '.cg-row{display:flex;flex-wrap:wrap;gap:calc(8px * var(--s));padding-left:calc(6px * var(--s))}' +
+    '.cg-i{--c:var(--gcw-text);display:inline-flex;align-items:center;gap:calc(8px * var(--s));min-height:calc(36px * var(--s));' +
+    '  padding:calc(3px * var(--s)) calc(14px * var(--s)) calc(3px * var(--s)) calc(10px * var(--s));border-radius:999px;' +
+    '  font-size:calc(15px * var(--s));line-height:1.2;white-space:nowrap;color:rgba(var(--gcw-text),.94);' +
+    '  background:rgba(var(--c),.18);border:1px solid rgba(var(--c),.52)}' +
+    '.cg.today .cg-i{background:linear-gradient(160deg,rgba(var(--c),.44),rgba(var(--c),.18));border-color:rgba(var(--c),.88);' +
+    '  color:rgb(var(--gcw-text));box-shadow:0 0 18px rgba(var(--c),.36),inset 0 1px 0 rgba(255,255,255,.28)}' +
+    '.cg-i ha-icon{--mdc-icon-size:calc(18px * var(--s));width:calc(18px * var(--s));height:calc(18px * var(--s));flex:none;color:rgb(var(--c));' +
+    '  filter:drop-shadow(0 0 5px rgba(var(--c),.7))}' +
     '.wnow{flex:none;display:flex;flex-direction:column;align-items:flex-end;min-width:0;margin-left:auto}' +
     '.wrow{display:flex;align-items:center;gap:calc(18px * var(--s));flex-wrap:wrap;justify-content:flex-end}' +
     '.rd{display:flex;align-items:center;gap:calc(10px * var(--s))}.rv{display:flex;flex-direction:column;align-items:flex-start}' +
@@ -1232,10 +1237,10 @@
         var groups = { today: [], tomorrow: [] };
         list.forEach(function (t) { if (groups[t.when]) groups[t.when].push(t); });
         el.innerHTML = ['today', 'tomorrow'].filter(function (k) { return groups[k].length; }).map(function (k) {
-          return '<div class="cg' + (k === 'today' ? ' today' : '') + '"><div class="cg-h">' + esc(tr(l, k)) + ':</div>' +
+          return '<div class="cg' + (k === 'today' ? ' today' : '') + '"><div class="cg-h">' + esc(tr(l, k)) + ':</div><div class="cg-row">' +
             groups[k].map(function (t) {
-              return '<div class="cg-i" style="--c:' + t.color + '"><ha-icon icon="' + esc(t.icon) + '"></ha-icon><span>' + esc(t.label) + '</span></div>';
-            }).join('') + '</div>';
+              return '<span class="cg-i" style="--c:' + t.color + '"><ha-icon icon="' + esc(t.icon) + '"></ha-icon><span>' + esc(t.label) + '</span></span>';
+            }).join('') + '</div></div>';
         }).join('');
         this._fit();
         return;

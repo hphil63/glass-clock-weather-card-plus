@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.4
+
+- Styled events in the grouped `Today:` / `Tomorrow:` calendar list as colored frosted-glass chips (with extra glow for today's events).
+
 ## 1.1.3
 
 - Added grouped calendar list layout (`calendar_layout: list`, default) showing events cleanly grouped under **Heute:** and **Morgen:** (`chips` remains available in the editor).
