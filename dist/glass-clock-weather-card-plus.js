@@ -12,7 +12,7 @@
 
   var CARD = 'glass-clock-weather-card-plus';
   var EDITOR = CARD + '-editor';
-  var VERSION = '1.1.4';
+  var VERSION = '1.1.5';
   var REPO = 'https://github.com/hphil63/glass-clock-weather-card-plus';
   if (customElements.get(CARD)) return;
 
@@ -552,6 +552,22 @@
       : x.date ? new Date(x.date + 'T00:00:00') : new Date(x.dateTime || x);
     return isNaN(d) ? null : d;
   }
+  function calMatchType(text, types) {
+    var low = String(text || '').trim().toLowerCase(), hit = null;
+    types.forEach(function (t) {
+      if (hit || !t) return;
+      String(t.pattern || t.label || '').split('|').forEach(function (p) {
+        p = p.trim().toLowerCase();
+        if (!hit && p && low.indexOf(p) >= 0) hit = t;
+      });
+    });
+    return hit;
+  }
+  function calIconHtml(t) {
+    var src = t.image || (typeof t.icon === 'string' && /^(?:\/|https?:|data:)/i.test(t.icon) ? t.icon : '');
+    if (src) return '<img class="ci" src="' + esc(src) + '" alt="">';
+    return '<ha-icon icon="' + esc(t.icon) + '"></ha-icon>';
+  }
   function calItems(events, c, l) {
     var t0 = new Date(); t0.setHours(0, 0, 0, 0);
     var t1 = new Date(t0.getTime() + 86400000), t2 = new Date(t0.getTime() + 2 * 86400000), out = [];
@@ -561,20 +577,32 @@
       if (!s) return;
       var when = s < t1 && e > t0 ? 'today' : s < t2 && e > t1 ? 'tomorrow' : null;
       if (!when || (when === 'tomorrow' && c.calendar_show_tomorrow === false)) return;
-      var sum = String(ev.summary || ''), low = sum.toLowerCase(), hit = null;
-      types.forEach(function (t) {
-        if (hit || !t) return;
-        String(t.pattern || t.label || '').split('|').forEach(function (p) {
-          p = p.trim().toLowerCase();
-          if (!hit && p && low.indexOf(p) >= 0) hit = t;
-        });
-      });
+      var sum = String(ev.summary || '');
       var timed = ev.start && (ev.start.dateTime || (typeof ev.start === 'string' && ev.start.length > 10));
       var time = timed && ((when === 'today' && s >= t0) || (when === 'tomorrow' && s >= t1))
         ? s.toLocaleTimeString(l, { hour: '2-digit', minute: '2-digit' }) + ' ' : '';
+      var parts = sum.indexOf('/') >= 0 ? sum.split('/').map(function (x) { return x.trim(); }).filter(Boolean) : null;
+      var matchedParts = parts && parts.length > 1 ? parts.map(function (p) { return { p: p, hit: calMatchType(p, types) }; }) : null;
+      if (matchedParts && matchedParts.filter(function (x) { return !!x.hit; }).length >= 2) {
+        matchedParts.forEach(function (x, idx) {
+          var hit = x.hit;
+          out.push({
+            when: when, label: time + ((hit && hit.label) || x.p),
+            icon: (hit && hit.icon) || c.calendar_default_icon || 'mdi:calendar-star',
+            image: (hit && hit.image) || null,
+            color: rgb(hit && hit.color, rgb(c.calendar_default_color, '170,182,200')),
+            sort: (when === 'today' ? 0 : 1e13) + s.getTime() + idx
+          });
+        });
+        return;
+      }
+      var hit = calMatchType(sum, types);
       out.push({
-        when: when, label: time + ((hit && hit.label) || sum), icon: (hit && hit.icon) || c.calendar_default_icon || 'mdi:calendar-star',
-        color: rgb(hit && hit.color, rgb(c.calendar_default_color, '170,182,200')), sort: (when === 'today' ? 0 : 1e13) + s.getTime()
+        when: when, label: time + ((hit && hit.label) || sum),
+        icon: (hit && hit.icon) || c.calendar_default_icon || 'mdi:calendar-star',
+        image: (hit && hit.image) || null,
+        color: rgb(hit && hit.color, rgb(c.calendar_default_color, '170,182,200')),
+        sort: (when === 'today' ? 0 : 1e13) + s.getTime()
       });
     });
     return out.sort(function (a, b) { return a.sort - b.sort; }).slice(0, clamp(parseInt(c.calendar_max_chips, 10) || 6, 1, 12));
@@ -756,6 +784,7 @@
     '.chip.ev{min-height:calc(46px * var(--s));font-size:calc(18px * var(--s));padding:0 calc(18px * var(--s)) 0 calc(13px * var(--s));' +
     '  background:rgba(var(--c),.16);border-color:rgba(var(--c),.5)}' +
     '.chip.ev ha-icon{--mdc-icon-size:calc(24px * var(--s));width:calc(24px * var(--s));height:calc(24px * var(--s));color:rgb(var(--c));filter:drop-shadow(0 0 5px rgba(var(--c),.7))}' +
+    '.chip.ev .ci{height:calc(28px * var(--s));width:auto;max-width:calc(28px * var(--s));object-fit:contain;flex:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}' +
     '.chip.ev .w{opacity:.6}' +
     '.chip.ev.today{background:linear-gradient(160deg,rgba(var(--c),.45),rgba(var(--c),.16));border-color:rgba(var(--c),.9);color:rgb(var(--gcw-text));' +
     '  box-shadow:0 0 24px rgba(var(--c),.42),inset 0 1px 0 rgba(255,255,255,.3)}' +
@@ -773,6 +802,7 @@
     '  color:rgb(var(--gcw-text));box-shadow:0 0 18px rgba(var(--c),.36),inset 0 1px 0 rgba(255,255,255,.28)}' +
     '.cg-i ha-icon{--mdc-icon-size:calc(18px * var(--s));width:calc(18px * var(--s));height:calc(18px * var(--s));flex:none;color:rgb(var(--c));' +
     '  filter:drop-shadow(0 0 5px rgba(var(--c),.7))}' +
+    '.cg-i .ci{height:calc(24px * var(--s));width:auto;max-width:calc(24px * var(--s));object-fit:contain;flex:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}' +
     '.wnow{flex:none;display:flex;flex-direction:column;align-items:flex-end;min-width:0;margin-left:auto}' +
     '.wrow{display:flex;align-items:center;gap:calc(18px * var(--s));flex-wrap:wrap;justify-content:flex-end}' +
     '.rd{display:flex;align-items:center;gap:calc(10px * var(--s))}.rv{display:flex;flex-direction:column;align-items:flex-start}' +
@@ -1239,14 +1269,14 @@
         el.innerHTML = ['today', 'tomorrow'].filter(function (k) { return groups[k].length; }).map(function (k) {
           return '<div class="cg' + (k === 'today' ? ' today' : '') + '"><div class="cg-h">' + esc(tr(l, k)) + ':</div><div class="cg-row">' +
             groups[k].map(function (t) {
-              return '<span class="cg-i" style="--c:' + t.color + '"><ha-icon icon="' + esc(t.icon) + '"></ha-icon><span>' + esc(t.label) + '</span></span>';
+              return '<span class="cg-i" style="--c:' + t.color + '">' + calIconHtml(t) + '<span>' + esc(t.label) + '</span></span>';
             }).join('') + '</div></div>';
         }).join('');
         this._fit();
         return;
       }
       el.innerHTML = list.map(function (t) {
-        return '<span class="chip ev' + (t.when === 'today' ? ' today' : '') + '" style="--c:' + t.color + '"><ha-icon icon="' + esc(t.icon) + '"></ha-icon>' +
+        return '<span class="chip ev' + (t.when === 'today' ? ' today' : '') + '" style="--c:' + t.color + '">' + calIconHtml(t) +
           '<span class="w">' + esc(tr(l, t.when)) + '</span>' + esc(t.label) + '</span>';
       }).join('');
       this._fit();

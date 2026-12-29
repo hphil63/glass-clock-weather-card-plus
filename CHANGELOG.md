@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.5
+
+- Added custom image/SVG icon support in `calendar_types` via `image:` (or an image URL/path in `icon:`, e.g. `/local/awg_icons/gelbe_tonne.png`).
+- Combined slash-separated calendar events (such as `Restmüll/Bio/Papier`) are now automatically split into individual chips when 2 or more parts match `calendar_types`.
+
 ## 1.1.4
 
 - Styled events in the grouped `Today:` / `Tomorrow:` calendar list as colored frosted-glass chips (with extra glow for today's events).
